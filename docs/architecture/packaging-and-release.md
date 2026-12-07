@@ -74,7 +74,7 @@ For version `<VERSION>`:
 4. explicitly dispatch `Create Release Tag`, which requires the target to resolve to that exact current `main`, checks out that exact target commit before reading release metadata, verifies the successful exact-main CI evidence, and requires an operator confirmation;
 5. re-confirm that `main` has not advanced before publishing the immutable tag reference;
 6. create annotated immutable tag `v<VERSION>`;
-7. retain the existing CI quality, standalone Nix and deterministic packaging checks; tag creation does not dispatch a binary publisher. The read-only Release qualification workflow can validate the tag and cross-build the existing four target archives without uploading them.
+7. retain the existing CI quality, standalone Nix and deterministic packaging checks; tag creation does not dispatch a binary publisher. For a tag whose source contains this read-only workflow, Release qualification can validate the tag and cross-build the existing four target archives without uploading them. Do not dispatch or rerun the old release workflow at historical refs: the selected ref determines the workflow definition, and older definitions may still publish. Operational restrictions on historical dispatch, reruns and release-write authority require separate verification; this source change does not revoke them.
 
 The exact-main-CI and final-main rechecks are intentionally redundant with normal merge policy. They prevent release-tag creation if repository branch settings or auto-merge behavior admit a commit before its canonical post-merge CI has completed successfully, or if `main` advances while release authority is being exercised.
 
