@@ -6,7 +6,7 @@ This document defines the standalone package, release, and consumer-integration 
 
 The first packaged build is intentionally a prerelease: `v0.1.0-alpha.1`.
 
-The boundary follows the Micrantha distribution strategy: Calathea Community owns its public-kernel build artifacts and releases; consumers own their version pin, compatibility validation, and deployment. No meta, private-product, or host repository becomes a build dependency for the public kernel.
+The boundary follows the Micrantha distribution strategy: Calathea Community owns its public-kernel source tags and package verification; consumers own their version pin, compatibility validation, and deployment. No meta, private-product, or host repository becomes a build dependency for the public kernel.
 
 ## Version identity
 
@@ -62,9 +62,9 @@ The producer repository commits `flake.lock` as reviewed release input. Changes 
 
 The Nix package is repository-owned and has no dependency on private Calathea data, Dubnium host configuration, credentials, or effect authority.
 
-## Release publication
+## Source tag publication
 
-Release publication uses an immutable reviewed tag rather than a mutable release branch.
+New public executable archives are no longer published. Source tags remain immutable and the public kernel remains independently buildable.
 
 For version `<VERSION>`:
 
@@ -74,23 +74,17 @@ For version `<VERSION>`:
 4. explicitly dispatch `Create Release Tag`, which requires the target to resolve to that exact current `main`, checks out that exact target commit before reading release metadata, verifies the successful exact-main CI evidence, and requires an operator confirmation;
 5. re-confirm that `main` has not advanced before publishing the immutable tag reference;
 6. create annotated immutable tag `v<VERSION>`;
-7. the tag-targeted `Release` workflow independently proves the tag commit is the triggered commit and remains on `main`;
-8. the release workflow reruns the repository quality gate and standalone Nix package gate at the immutable tag;
-9. only after those gates pass, create or reuse a **draft** GitHub prerelease;
-10. build deterministic target archives, per-target SHA-256 checksums, and SPDX metadata from the tagged source timestamp;
-11. attest each archive's build provenance and SPDX metadata;
-12. upload all immutable release inputs while the release remains draft;
-13. publish the prerelease only after every target build and attestation succeeds.
+7. retain the existing CI quality, standalone Nix and deterministic packaging checks; tag creation does not dispatch a binary publisher.
 
 The exact-main-CI and final-main rechecks are intentionally redundant with normal merge policy. They prevent release-tag creation if repository branch settings or auto-merge behavior admit a commit before its canonical post-merge CI has completed successfully, or if `main` advances while release authority is being exercised.
 
-`v0.1.0-alpha.1` is published as a prerelease. A later stable version can use the same boundary with an explicit publication-policy change rather than weakening provenance checks.
+`v0.1.0-alpha.1` is published as a prerelease. Its existing assets and verification records remain historical evidence.
 
-The tag is the canonical immutable source identity. GitHub release assets are derived distribution artifacts for non-Nix or direct-download consumers.
+The tag is the canonical immutable source identity. Existing GitHub release assets are historical distribution artifacts.
 
-## Release assets
+## Historical release assets
 
-The initial release publishes pure-Go CLI archives for:
+The initial prerelease published pure-Go CLI archives for:
 
 ```text
 linux/amd64
@@ -105,14 +99,14 @@ Archive names are:
 calathea_<VERSION>_<os>_<arch>.tar.gz
 ```
 
-Each deterministic archive contains:
+Each historical deterministic archive contains:
 
 - `calathea`
 - `LICENSE`
 - `README.md`
 - `SBOM.spdx.json`
 
-For each archive the release also publishes:
+For each historical archive the release also published:
 
 - `<archive>.sha256`;
 - target-specific SPDX JSON;
@@ -153,7 +147,7 @@ Compatibility is consumer-owned evidence. A successful Calathea Community releas
 
 ## Non-Nix consumers
 
-Consumers without a Nix composition path may instead pin the immutable release archive and verify its published SHA-256/provenance material.
+Consumers may build the public source at a reviewed immutable tag. Historical release archives, where available, retain their published SHA-256/provenance material; no new downloadable binary archive is promised.
 
 Do not:
 
