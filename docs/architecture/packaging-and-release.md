@@ -8,6 +8,8 @@ The first packaged build is intentionally a prerelease: `v0.1.0-alpha.1`.
 
 The boundary follows the Micrantha distribution strategy: Calathea Community owns its public-kernel source tags and package verification; consumers own their version pin, compatibility validation, and deployment. No meta, private-product, or host repository becomes a build dependency for the public kernel.
 
+The former standalone website was retired. Repository documentation is the maintained public presentation surface; the obsolete automatic website-build triggers have been removed. Source and package qualification remains repository-owned and independent of website deployment. No replacement site or deployment is implied.
+
 ## Version identity
 
 `VERSION` is the canonical application-package version for a reviewed release candidate.
