@@ -30,6 +30,8 @@ func (e EvidenceReference) CreatedAt() time.Time    { return e.createdAt }
 // TraceEntry is one structured explanation step. Codes are stable machine-facing
 // semantics; messages are human-facing detail.
 type TraceEntry struct {
+	project     ProjectID
+	decision    PolicyDecisionID
 	code        string
 	message     string
 	evidenceIDs []EvidenceReferenceID
@@ -56,6 +58,7 @@ func (e TraceEntry) EvidenceIDs() []EvidenceReferenceID { return cloneEvidenceID
 
 // OperationTrace is the shared immutable explanation container for one operation.
 type OperationTrace struct {
+	metadata    *TraceMetadata
 	operationID OperationID
 	entries     []TraceEntry
 }
@@ -83,7 +86,23 @@ func cloneTraceEntries(values []TraceEntry) []TraceEntry {
 	}
 	result := make([]TraceEntry, len(values))
 	for i, value := range values {
-		result[i] = TraceEntry{code: value.code, message: value.message, evidenceIDs: cloneEvidenceIDs(value.evidenceIDs)}
+		result[i] = value
+		result[i].evidenceIDs = cloneEvidenceIDs(value.evidenceIDs)
 	}
 	return result
 }
+
+func NewSubjectTraceEntry(project ProjectID, decision PolicyDecisionID, code, message string, evidence []EvidenceReferenceID) (TraceEntry, error) {
+	if err := requireIdentifier("trace project", string(project)); err != nil {
+		return TraceEntry{}, err
+	}
+	entry, err := NewTraceEntry(code, message, evidence)
+	if err != nil {
+		return TraceEntry{}, err
+	}
+	entry.project = project
+	entry.decision = decision
+	return entry, nil
+}
+func (e TraceEntry) ProjectID() ProjectID         { return e.project }
+func (e TraceEntry) DecisionID() PolicyDecisionID { return e.decision }
