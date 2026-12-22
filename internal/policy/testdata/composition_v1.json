@@ -1,0 +1,240 @@
+{
+  "fixture_version": "1",
+  "policy_schema": "1",
+  "evaluator_version": "1",
+  "composition_version": "1",
+  "combinator": "score_multiplier.multiply.v1",
+  "as_of": "2026-08-12T12:00:00Z",
+  "cases": [
+    {
+      "name": "neutral",
+      "lifecycle": "approved",
+      "confidence": 9000,
+      "days": 0,
+      "factors": [],
+      "outcome": "allowed",
+      "multiplier": "1",
+      "trace": [
+        { "instance": "lifecycle-default", "interpretation": "hard_allow", "reason": "lifecycle_eligible" },
+        { "instance": "evaluation-required-default", "interpretation": "hard_allow", "reason": "accepted_evaluation_present" },
+        { "instance": "confidence-default", "interpretation": "review_gate_passed", "reason": "confidence_sufficient" },
+        { "instance": "freshness-default", "interpretation": "review_gate_passed", "reason": "evaluation_fresh" },
+        { "instance": "capacity-now-default", "interpretation": "not_applicable", "reason": "subject_type_not_applicable" },
+        { "instance": "capacity-next-default", "interpretation": "not_applicable", "reason": "subject_type_not_applicable" }
+      ]
+    },
+    {
+      "name": "hard_conflict",
+      "lifecycle": "candidate",
+      "confidence": 9000,
+      "days": 0,
+      "factors": [],
+      "outcome": "denied",
+      "multiplier": "1",
+      "trace": [
+        { "instance": "lifecycle-default", "interpretation": "hard_deny", "reason": "lifecycle_ineligible" },
+        { "instance": "evaluation-required-default", "interpretation": "hard_allow", "reason": "accepted_evaluation_present" },
+        { "instance": "confidence-default", "interpretation": "review_gate_passed", "reason": "confidence_sufficient" },
+        { "instance": "freshness-default", "interpretation": "review_gate_passed", "reason": "evaluation_fresh" },
+        { "instance": "capacity-now-default", "interpretation": "not_applicable", "reason": "subject_type_not_applicable" },
+        { "instance": "capacity-next-default", "interpretation": "not_applicable", "reason": "subject_type_not_applicable" }
+      ]
+    },
+    {
+      "name": "missing_exclude_subject",
+      "missing": "exclude_subject",
+      "confidence": 9000,
+      "days": 0,
+      "factors": [],
+      "outcome": "excluded",
+      "multiplier": "1",
+      "trace": [
+        { "instance": "lifecycle-default", "interpretation": "missing_input_exclude_subject", "reason": "missing_lifecycle_state" },
+        { "instance": "evaluation-required-default", "interpretation": "hard_allow", "reason": "accepted_evaluation_present" },
+        { "instance": "confidence-default", "interpretation": "review_gate_passed", "reason": "confidence_sufficient" },
+        { "instance": "freshness-default", "interpretation": "review_gate_passed", "reason": "evaluation_fresh" },
+        { "instance": "capacity-now-default", "interpretation": "not_applicable", "reason": "subject_type_not_applicable" },
+        { "instance": "capacity-next-default", "interpretation": "not_applicable", "reason": "subject_type_not_applicable" }
+      ]
+    },
+    {
+      "name": "missing_deny",
+      "missing": "deny",
+      "confidence": 9000,
+      "days": 0,
+      "factors": [],
+      "outcome": "denied",
+      "multiplier": "1",
+      "trace": [
+        { "instance": "lifecycle-default", "interpretation": "missing_input_deny", "reason": "missing_lifecycle_state" },
+        { "instance": "evaluation-required-default", "interpretation": "hard_allow", "reason": "accepted_evaluation_present" },
+        { "instance": "confidence-default", "interpretation": "review_gate_passed", "reason": "confidence_sufficient" },
+        { "instance": "freshness-default", "interpretation": "review_gate_passed", "reason": "evaluation_fresh" },
+        { "instance": "capacity-now-default", "interpretation": "not_applicable", "reason": "subject_type_not_applicable" },
+        { "instance": "capacity-next-default", "interpretation": "not_applicable", "reason": "subject_type_not_applicable" }
+      ]
+    },
+    {
+      "name": "missing_require_review",
+      "missing": "require_review",
+      "confidence": 9000,
+      "days": 0,
+      "factors": [],
+      "outcome": "review_required",
+      "multiplier": "1",
+      "trace": [
+        { "instance": "lifecycle-default", "interpretation": "missing_input_require_review", "reason": "missing_lifecycle_state" },
+        { "instance": "evaluation-required-default", "interpretation": "hard_allow", "reason": "accepted_evaluation_present" },
+        { "instance": "confidence-default", "interpretation": "review_gate_passed", "reason": "confidence_sufficient" },
+        { "instance": "freshness-default", "interpretation": "review_gate_passed", "reason": "evaluation_fresh" },
+        { "instance": "capacity-now-default", "interpretation": "not_applicable", "reason": "subject_type_not_applicable" },
+        { "instance": "capacity-next-default", "interpretation": "not_applicable", "reason": "subject_type_not_applicable" }
+      ]
+    },
+    {
+      "name": "missing_fail_operation",
+      "missing": "fail_operation",
+      "confidence": 9000,
+      "days": 0,
+      "factors": [],
+      "outcome": "fail_operation",
+      "multiplier": "1",
+      "trace": [
+        { "instance": "lifecycle-default", "interpretation": "missing_input_fail_operation", "reason": "missing_lifecycle_state" },
+        { "instance": "evaluation-required-default", "interpretation": "hard_allow", "reason": "accepted_evaluation_present" },
+        { "instance": "confidence-default", "interpretation": "review_gate_passed", "reason": "confidence_sufficient" },
+        { "instance": "freshness-default", "interpretation": "review_gate_passed", "reason": "evaluation_fresh" },
+        { "instance": "capacity-now-default", "interpretation": "not_applicable", "reason": "subject_type_not_applicable" },
+        { "instance": "capacity-next-default", "interpretation": "not_applicable", "reason": "subject_type_not_applicable" }
+      ]
+    },
+    {
+      "name": "single",
+      "lifecycle": "approved",
+      "confidence": 9000,
+      "days": 0,
+      "factors": [
+        12500
+      ],
+      "outcome": "allowed",
+      "multiplier": "5/4",
+      "trace": [
+        { "instance": "lifecycle-default", "interpretation": "hard_allow", "reason": "lifecycle_eligible" },
+        { "instance": "evaluation-required-default", "interpretation": "hard_allow", "reason": "accepted_evaluation_present" },
+        { "instance": "score-multiplier-a", "interpretation": "soft_score_multiplier", "reason": "score_multiplier_configured", "factor": "5/4", "proposed": "5/4", "effective": "5/4", "suppressed": false },
+        { "instance": "confidence-default", "interpretation": "review_gate_passed", "reason": "confidence_sufficient" },
+        { "instance": "freshness-default", "interpretation": "review_gate_passed", "reason": "evaluation_fresh" },
+        { "instance": "capacity-now-default", "interpretation": "not_applicable", "reason": "subject_type_not_applicable" },
+        { "instance": "capacity-next-default", "interpretation": "not_applicable", "reason": "subject_type_not_applicable" }
+      ]
+    },
+    {
+      "name": "multiple",
+      "lifecycle": "approved",
+      "confidence": 9000,
+      "days": 0,
+      "factors": [
+        12500,
+        8000
+      ],
+      "outcome": "allowed",
+      "multiplier": "1",
+      "trace": [
+        { "instance": "lifecycle-default", "interpretation": "hard_allow", "reason": "lifecycle_eligible" },
+        { "instance": "evaluation-required-default", "interpretation": "hard_allow", "reason": "accepted_evaluation_present" },
+        { "instance": "score-multiplier-a", "interpretation": "soft_score_multiplier", "reason": "score_multiplier_configured", "factor": "5/4", "proposed": "5/4", "effective": "5/4", "suppressed": false },
+        { "instance": "score-multiplier-b", "interpretation": "soft_score_multiplier", "reason": "score_multiplier_configured", "factor": "4/5", "proposed": "1", "effective": "1", "suppressed": false },
+        { "instance": "confidence-default", "interpretation": "review_gate_passed", "reason": "confidence_sufficient" },
+        { "instance": "freshness-default", "interpretation": "review_gate_passed", "reason": "evaluation_fresh" },
+        { "instance": "capacity-now-default", "interpretation": "not_applicable", "reason": "subject_type_not_applicable" },
+        { "instance": "capacity-next-default", "interpretation": "not_applicable", "reason": "subject_type_not_applicable" }
+      ]
+    },
+    {
+      "name": "suppressed",
+      "lifecycle": "candidate",
+      "confidence": 9000,
+      "days": 0,
+      "factors": [
+        12500
+      ],
+      "outcome": "denied",
+      "multiplier": "1",
+      "trace": [
+        { "instance": "lifecycle-default", "interpretation": "hard_deny", "reason": "lifecycle_ineligible" },
+        { "instance": "evaluation-required-default", "interpretation": "hard_allow", "reason": "accepted_evaluation_present" },
+        { "instance": "score-multiplier-a", "interpretation": "soft_score_multiplier", "reason": "score_multiplier_configured", "factor": "5/4", "proposed": "5/4", "effective": "1", "suppressed": true },
+        { "instance": "confidence-default", "interpretation": "review_gate_passed", "reason": "confidence_sufficient" },
+        { "instance": "freshness-default", "interpretation": "review_gate_passed", "reason": "evaluation_fresh" },
+        { "instance": "capacity-now-default", "interpretation": "not_applicable", "reason": "subject_type_not_applicable" },
+        { "instance": "capacity-next-default", "interpretation": "not_applicable", "reason": "subject_type_not_applicable" }
+      ]
+    },
+    {
+      "name": "resolve",
+      "lifecycle": "approved",
+      "confidence": 1000,
+      "days": 0,
+      "factors": [],
+      "exception": {
+        "allowed": true,
+        "reason": "review_satisfied_by_exception",
+        "effective": "allowed"
+      },
+      "outcome": "review_required",
+      "multiplier": "1",
+      "trace": [
+        { "instance": "lifecycle-default", "interpretation": "hard_allow", "reason": "lifecycle_eligible" },
+        { "instance": "evaluation-required-default", "interpretation": "hard_allow", "reason": "accepted_evaluation_present" },
+        { "instance": "confidence-default", "interpretation": "review_required", "reason": "confidence_below_review_threshold" },
+        { "instance": "freshness-default", "interpretation": "review_gate_passed", "reason": "evaluation_fresh" },
+        { "instance": "capacity-now-default", "interpretation": "not_applicable", "reason": "subject_type_not_applicable" },
+        { "instance": "capacity-next-default", "interpretation": "not_applicable", "reason": "subject_type_not_applicable" }
+      ]
+    },
+    {
+      "name": "two_reviews",
+      "lifecycle": "approved",
+      "confidence": 1000,
+      "days": 120,
+      "factors": [],
+      "exception": {
+        "allowed": true,
+        "reason": "review_satisfied_by_exception",
+        "effective": "review_required"
+      },
+      "outcome": "review_required",
+      "multiplier": "1",
+      "trace": [
+        { "instance": "lifecycle-default", "interpretation": "hard_allow", "reason": "lifecycle_eligible" },
+        { "instance": "evaluation-required-default", "interpretation": "hard_allow", "reason": "accepted_evaluation_present" },
+        { "instance": "confidence-default", "interpretation": "review_required", "reason": "confidence_below_review_threshold" },
+        { "instance": "freshness-default", "interpretation": "review_required", "reason": "evaluation_stale" },
+        { "instance": "capacity-now-default", "interpretation": "not_applicable", "reason": "subject_type_not_applicable" },
+        { "instance": "capacity-next-default", "interpretation": "not_applicable", "reason": "subject_type_not_applicable" }
+      ]
+    },
+    {
+      "name": "non_exceptionable",
+      "lifecycle": "approved",
+      "confidence": 1000,
+      "days": 0,
+      "factors": [],
+      "exception": {
+        "allowed": false,
+        "reason": "non_exceptionable",
+        "effective": ""
+      },
+      "outcome": "review_required",
+      "multiplier": "1",
+      "trace": [
+        { "instance": "lifecycle-default", "interpretation": "hard_allow", "reason": "lifecycle_eligible" },
+        { "instance": "evaluation-required-default", "interpretation": "hard_allow", "reason": "accepted_evaluation_present" },
+        { "instance": "confidence-default", "interpretation": "review_required", "reason": "confidence_below_review_threshold" },
+        { "instance": "freshness-default", "interpretation": "review_gate_passed", "reason": "evaluation_fresh" },
+        { "instance": "capacity-now-default", "interpretation": "not_applicable", "reason": "subject_type_not_applicable" },
+        { "instance": "capacity-next-default", "interpretation": "not_applicable", "reason": "subject_type_not_applicable" }
+      ]
+    }
+  ]
+}
