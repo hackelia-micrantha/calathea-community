@@ -14,7 +14,7 @@ on:
         type: string
 
 permissions:
-  actions: write
+  actions: read
   contents: write
 
 concurrency:
@@ -163,14 +163,4 @@ jobs:
             "repos/$GITHUB_REPOSITORY/git/refs" \
             -f ref="refs/tags/$TAG" \
             -f sha="$TAG_OBJECT_SHA"
-          git diff --exit-code -- flake.lock
-
-      - name: Dispatch release workflow at immutable tag
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.release.outputs.tag }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          nix develop --command gh workflow run release.yml --ref "$TAG"
           git diff --exit-code -- flake.lock

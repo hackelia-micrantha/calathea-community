@@ -1,4 +1,4 @@
-name: Release
+name: Release qualification
 
 on:
   push:
@@ -60,48 +60,9 @@ jobs:
       - name: Verify producer flake lock stayed immutable
         run: git diff --exit-code -- flake.lock
 
-  prepare:
-    name: Validate tag and create draft
-    needs: quality
-    runs-on: runner-calathea
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    steps:
-      - name: Check out tagged source without credentials
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1
-        with:
-          persist-credentials: false
-
-      - name: Create or reuse draft prerelease
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if nix develop --command gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            is_draft="$(nix develop --command gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
-            if [ "$is_draft" != "true" ]; then
-              echo "release $GITHUB_REF_NAME is already published and will not be modified" >&2
-              exit 1
-            fi
-            nix develop --command gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --prerelease
-          else
-            nix develop --command gh release create "$GITHUB_REF_NAME" \
-              --repo "$GITHUB_REPOSITORY" \
-              --draft \
-              --prerelease \
-              --verify-tag \
-              --notes-file "RELEASE_NOTES_${GITHUB_REF_NAME}.md" \
-              --title "Calathea $GITHUB_REF_NAME"
-          fi
-          git diff --exit-code -- flake.lock
-
   build:
-    name: Build and attest (${{ matrix.target }})
-    needs:
-      - quality
-      - prepare
+    name: Build and verify (${{ matrix.target }})
+    needs: quality
     strategy:
       fail-fast: false
       matrix:
@@ -120,11 +81,6 @@ jobs:
             goarch: arm64
     runs-on: runner-calathea
     timeout-minutes: 20
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
-      artifact-metadata: write
     steps:
       - name: Check out tagged source without credentials
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1
@@ -190,50 +146,3 @@ jobs:
 
       - name: Verify producer flake lock stayed immutable
         run: git diff --exit-code -- flake.lock
-
-      - name: Attest build provenance
-        uses: actions/attest@59d89421af93a897026c735860bf21b6eb4f7b26
-        with:
-          subject-path: dist/*.tar.gz
-
-      - name: Attest SPDX SBOM
-        uses: actions/attest@59d89421af93a897026c735860bf21b6eb4f7b26
-        with:
-          subject-path: dist/*.tar.gz
-          sbom-path: dist/calathea-${{ github.ref_name }}-${{ matrix.goos }}-${{ matrix.goarch }}.spdx.json
-
-      - name: Upload immutable release inputs
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          nix develop --command gh release upload "$GITHUB_REF_NAME" \
-            --repo "$GITHUB_REPOSITORY" \
-            dist/*.tar.gz \
-            dist/*.tar.gz.sha256 \
-            dist/*.spdx.json \
-            --clobber
-          git diff --exit-code -- flake.lock
-
-  publish:
-    name: Publish prerelease
-    needs: build
-    runs-on: runner-calathea
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - name: Check out tagged source without credentials
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1
-        with:
-          persist-credentials: false
-
-      - name: Publish only after all targets succeed
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          nix develop --command gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease
-          git diff --exit-code -- flake.lock
