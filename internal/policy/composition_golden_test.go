@@ -38,7 +38,7 @@ type policyCase struct {
 }
 
 type goldenException struct {
-	Allowed   bool               `json:"allowed"`
+	Allowed   *bool              `json:"allowed"`
 	Reason    string             `json:"reason"`
 	Effective CompositionOutcome `json:"effective"`
 }
@@ -82,6 +82,16 @@ func decodePolicyCorpus(data []byte) ([]policyCase, error) {
 			(tc.Exception != nil && len(tc.Factors) != 0) ||
 			(tc.Missing != "" && (tc.Exception != nil || len(tc.Factors) != 0)) {
 			return nil, fmt.Errorf("invalid or duplicate case %q", tc.Name)
+		}
+		// Without a target, the test would silently skip exception resolution.
+		if tc.Exception != nil && tc.Exception.Allowed == nil {
+			return nil, fmt.Errorf("missing exception eligibility in %q", tc.Name)
+		}
+		switch tc.Name {
+		case "resolve", "two_reviews", "non_exceptionable":
+			if tc.Exception == nil || *tc.Exception.Allowed != (tc.Name != "non_exceptionable") {
+				return nil, fmt.Errorf("invalid exception scenario %q", tc.Name)
+			}
 		}
 		seen[tc.Name] = true
 	}
@@ -159,7 +169,7 @@ func goldenRequest(t *testing.T, tc policyCase) ComposeBaselineRequest {
 		}
 	case len(tc.Factors) != 0:
 		set = softPolicySet(t, 2500, 40000, tc.Factors...)
-	case tc.Exception != nil && tc.Exception.Allowed:
+	case tc.Exception != nil && *tc.Exception.Allowed:
 		set = exceptionableReviewPolicySet(t, PolicyConfidence)
 	}
 	evaluation := testEvaluation(t, *tc.Confidence, policyTestTime().AddDate(0, 0, -*tc.Days), "evidence-review")
@@ -187,7 +197,7 @@ func checkGoldenException(t *testing.T, req ComposeBaselineRequest, got Composit
 	actor := reviewActor(t)
 	r := resolutionRequest(req.PolicySet, got, target, ex, actor)
 	first, err := ResolveReviewWithException(r)
-	if !want.Allowed {
+	if !*want.Allowed {
 		var rejected *domain.PolicyExceptionUseError
 		if !errors.As(err, &rejected) || rejected.Code != want.Reason || want.Effective != "" {
 			t.Fatalf("got %v, want rejection %s", err, want.Reason)
@@ -246,6 +256,37 @@ func TestPolicyCorpusRejectsInvalidFixtures(t *testing.T) {
 	reject("missing required case", bytes.Replace(data, []byte(`"neutral"`), []byte(`"renamed"`), 1))
 	reject("missing confidence", bytes.Replace(data, []byte(`"confidence": 9000,`), nil, 1))
 	reject("unknown trace field", bytes.Replace(data, []byte(`"instance"`), []byte(`"unknown": true, "instance"`), 1))
+	var corpus policyCorpus
+	if err := json.Unmarshal(data, &corpus); err != nil {
+		t.Fatal(err)
+	}
+	for i, tc := range corpus.Cases {
+		if tc.Exception == nil {
+			continue
+		}
+		reversed := !*tc.Exception.Allowed
+		for _, change := range []string{"missing", "null", "reversed", "missing eligibility"} {
+			ex := *tc.Exception
+			corpus.Cases[i].Exception = &ex
+			switch change {
+			case "missing", "null":
+				corpus.Cases[i].Exception = nil
+			case "reversed":
+				ex.Allowed = &reversed
+			case "missing eligibility":
+				ex.Allowed = nil
+			}
+			invalid, err := json.Marshal(corpus)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if change == "missing" {
+				invalid = bytes.ReplaceAll(invalid, []byte(`"exception":null,`), nil)
+			}
+			reject(tc.Name+" exception "+change, invalid)
+			corpus.Cases[i] = tc
+		}
+	}
 	for _, key := range []string{"fixture_version", "policy_schema", "evaluator_version", "composition_version", "combinator"} {
 		var fields map[string]json.RawMessage
 		if err := json.Unmarshal(data, &fields); err != nil {
