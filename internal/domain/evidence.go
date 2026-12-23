@@ -30,6 +30,7 @@ func (e EvidenceReference) CreatedAt() time.Time    { return e.createdAt }
 // TraceEntry is one structured explanation step. Codes are stable machine-facing
 // semantics; messages are human-facing detail.
 type TraceEntry struct {
+	detail      OrientationDetail
 	project     ProjectID
 	decision    PolicyDecisionID
 	code        string

@@ -18,7 +18,8 @@ func must[T any](x T, err error) T {
 	return x
 }
 
-func fixtureContext() Context {
+func fixtureContext() Context { return boundedContext(1, 1) }
+func boundedContext(now, next int) Context {
 	at := time.Date(2026, 8, 12, 12, 0, 0, 0, time.UTC)
 	var instances []domain.PolicyInstance
 	add := func(id domain.PolicyID, evaluator domain.PolicyEvaluatorType, params domain.PolicyParameters, inputs ...domain.PolicyInputKind) {
@@ -42,8 +43,8 @@ func fixtureContext() Context {
 	}
 	add(policy.PolicyLifecycleEligibility, domain.PolicyEvaluatorLifecycleEligibility, domain.NewLifecycleEligibilityParameters(false), domain.PolicyInputLifecycleState)
 	add(policy.PolicyRequiredEvaluation, domain.PolicyEvaluatorRequiredEvaluation, domain.NewNoPolicyParameters(), domain.PolicyInputAcceptedEvaluation)
-	add(policy.PolicyCapacityNow, domain.PolicyEvaluatorCapacityLimit, must(domain.NewCapacityLimitParameters(domain.PlacementNow, 1)), domain.PolicyInputSelectedCount)
-	add(policy.PolicyCapacityNext, domain.PolicyEvaluatorCapacityLimit, must(domain.NewCapacityLimitParameters(domain.PlacementNext, 1)), domain.PolicyInputSelectedCount)
+	add(policy.PolicyCapacityNow, domain.PolicyEvaluatorCapacityLimit, must(domain.NewCapacityLimitParameters(domain.PlacementNow, now)), domain.PolicyInputSelectedCount)
+	add(policy.PolicyCapacityNext, domain.PolicyEvaluatorCapacityLimit, must(domain.NewCapacityLimitParameters(domain.PlacementNext, next)), domain.PolicyInputSelectedCount)
 	add(policy.PolicyConfidence, domain.PolicyEvaluatorConfidenceGate, must(domain.NewConfidenceGateParameters(4000)), domain.PolicyInputAcceptedEvaluation)
 	add(policy.PolicyFreshness, domain.PolicyEvaluatorFreshnessRule, must(domain.NewFreshnessRuleParameters(90)), domain.PolicyInputAcceptedEvaluation, domain.PolicyInputAsOfTime)
 	return Context{Portfolio: "portfolio", Operation: "operation", AsOf: at, Horizon: "quarter",
@@ -51,11 +52,14 @@ func fixtureContext() Context {
 }
 
 func evaluation(ctx Context, in Input, id domain.EvaluationVersionID, confidence int, accepted time.Time) *domain.EvaluationVersion {
+	return scoredEvaluation(ctx, in, id, confidence, accepted, ctx.AsOf, 3, 3, 3)
+}
+func scoredEvaluation(ctx Context, in Input, id domain.EvaluationVersionID, confidence int, accepted, fresh time.Time, impact, effort, risk int) *domain.EvaluationVersion {
 	axis := func(n int) domain.AxisAssessment { return must(domain.NewAxisAssessment(n, "synthetic")) }
 	e := must(domain.NewEvaluationVersion(domain.EvaluationVersionInput{
 		ID: id, Evaluation: must(domain.NewEvaluation(domain.EvaluationID(in.Project.ID()), in.Project.ID())), ProjectVersion: in.Version,
-		EvaluatedAt: ctx.AsOf, PlanningHorizon: ctx.Horizon, Freshness: must(domain.NewFreshnessMetadata(ctx.AsOf)),
-		Axes:       must(domain.NewEvaluationAxes(axis(3), axis(3), axis(3), axis(1), axis(3), nil)),
+		EvaluatedAt: ctx.AsOf, PlanningHorizon: ctx.Horizon, Freshness: must(domain.NewFreshnessMetadata(fresh)),
+		Axes:       must(domain.NewEvaluationAxes(axis(impact), axis(effort), axis(risk), axis(1), axis(3), nil)),
 		Confidence: must(domain.NewConfidence(confidence, "synthetic")), Derivation: domain.EvaluationDerivationAuthored,
 		EvidenceIDs: []domain.EvidenceReferenceID{"ref-b", "ref-a"}, SemanticVersion: domain.EvaluationSemanticVersionV1,
 		FormulaSemanticVersion: domain.BaseScoreFormulaSemanticVersionV1, AcceptedBy: must(domain.NewMaintainerActor("actor")), AcceptedAt: accepted,
@@ -156,7 +160,7 @@ func TestTerminalAndReviewDiagnostics(t *testing.T) {
 	x.Evaluation = nil
 	x.Decisions = decisions(c, x, c.AsOf)
 	snapshot := must(Derive(c, []Input{x}))
-	run := must(NewOrientationRun("run", snapshot, nil, c.AsOf))
+	run := must(buildRun("run", snapshot, nil, c.AsOf, selectionTrace{}))
 	if len(snapshot.Candidates()) != 0 || snapshot.Considered()[0].Diagnostics()[0].Code != "missing_evaluation" {
 		t.Fatal("missing evaluation not retained")
 	}
@@ -164,7 +168,7 @@ func TestTerminalAndReviewDiagnostics(t *testing.T) {
 	if entries[len(entries)-1].Code() != "no_eligible_candidates" {
 		t.Fatal("empty set not explained")
 	}
-	if _, err := NewOrientationRun("run", snapshot, []domain.PlacementRecommendation{must(domain.NewPlacementRecommendation("a", domain.PlacementNow))}, c.AsOf); err == nil {
+	if _, err := buildRun("run", snapshot, []domain.PlacementRecommendation{must(domain.NewPlacementRecommendation("a", domain.PlacementNow))}, c.AsOf, selectionTrace{}); err == nil {
 		t.Fatal("placed excluded project")
 	}
 	x = input(c, "a")
@@ -217,14 +221,14 @@ func TestRunInvariants(t *testing.T) {
 		{now}, {now, now}, {now, place("x", domain.PlacementLater)}, {now, place("b", domain.PlacementKill)},
 		{now, place("b", domain.PlacementNow)}, {place("a", domain.PlacementNext), next},
 	} {
-		if _, err := NewOrientationRun("run", snap, bad, ctx.AsOf); err == nil {
+		if _, err := buildRun("run", snap, bad, ctx.AsOf, selectionTrace{}); err == nil {
 			t.Fatalf("accepted %v", bad)
 		}
 	}
 	placements := []domain.PlacementRecommendation{now, next}
-	r := must(NewOrientationRun("run", snap, placements, ctx.AsOf))
+	r := must(buildRun("run", snap, placements, ctx.AsOf, selectionTrace{}))
 	slices.Reverse(a.Decisions)
-	again := must(NewOrientationRun("run", must(Derive(ctx, []Input{a, b})), placements, ctx.AsOf))
+	again := must(buildRun("run", must(Derive(ctx, []Input{a, b})), placements, ctx.AsOf, selectionTrace{}))
 	if err := r.ValidateTrace(again.Trace()); err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +248,7 @@ func TestRunInvariants(t *testing.T) {
 func TestTraceValidation(t *testing.T) {
 	c := fixtureContext()
 	x := input(c, "a")
-	run := must(NewOrientationRun("run", must(Derive(c, []Input{x})), []domain.PlacementRecommendation{must(domain.NewPlacementRecommendation("a", domain.PlacementLater))}, c.AsOf))
+	run := must(buildRun("run", must(Derive(c, []Input{x})), []domain.PlacementRecommendation{must(domain.NewPlacementRecommendation("a", domain.PlacementLater))}, c.AsOf, selectionTrace{}))
 	trace := run.Trace()
 	m, ok := trace.Metadata()
 	if !ok || m.ReplayClass != "deterministic" || m.Output.ID != "run" {
@@ -273,9 +277,9 @@ func TestTraceValidation(t *testing.T) {
 
 func TestTraceBindsHorizonWithoutEvaluations(t *testing.T) {
 	c := fixtureContext()
-	first := must(NewOrientationRun("run", must(Derive(c, nil)), nil, c.AsOf))
+	first := must(buildRun("run", must(Derive(c, nil)), nil, c.AsOf, selectionTrace{}))
 	c.Horizon = "year"
-	second := must(NewOrientationRun("run", must(Derive(c, nil)), nil, c.AsOf))
+	second := must(buildRun("run", must(Derive(c, nil)), nil, c.AsOf, selectionTrace{}))
 	if first.ValidateTrace(second.Trace()) == nil {
 		t.Fatal("accepted a different planning horizon")
 	}
