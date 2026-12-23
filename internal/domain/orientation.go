@@ -1,7 +1,5 @@
 package domain
 
-import "time"
-
 // Placement is an orientation recommendation, never a lifecycle state.
 type Placement string
 
@@ -39,61 +37,3 @@ func NewPlacementRecommendation(projectID ProjectID, placement Placement) (Place
 
 func (r PlacementRecommendation) ProjectID() ProjectID { return r.projectID }
 func (r PlacementRecommendation) Placement() Placement { return r.placement }
-
-// OrientationRun is the immutable deterministic recommendation record defined by
-// RFC 0000/RFC 0002. The current type establishes the identity/reference foundation
-// required by later orientation work: exact policy/evaluation decision references,
-// operation identity, recommendations, and trace are retained as part of the record
-// shape. Construction remains unavailable until the complete required run metadata
-// and validation contract are implemented, preventing an incomplete run from being
-// mistaken for a valid durable OrientationRun.
-type OrientationRun struct {
-	id                   OrientationRunID
-	portfolioID          PortfolioID
-	policySetVersionID   PolicySetVersionID
-	evaluationVersionIDs []EvaluationVersionID
-	policyDecisionIDs    []PolicyDecisionID
-	operationID          OperationID
-	recommendations      []PlacementRecommendation
-	trace                OperationTrace
-	createdAt            time.Time
-}
-
-func (r OrientationRun) ID() OrientationRunID                   { return r.id }
-func (r OrientationRun) PortfolioID() PortfolioID               { return r.portfolioID }
-func (r OrientationRun) PolicySetVersionID() PolicySetVersionID { return r.policySetVersionID }
-func (r OrientationRun) EvaluationVersionIDs() []EvaluationVersionID {
-	return cloneEvaluationVersionIDs(r.evaluationVersionIDs)
-}
-func (r OrientationRun) PolicyDecisionIDs() []PolicyDecisionID {
-	return clonePolicyDecisionIDs(r.policyDecisionIDs)
-}
-func (r OrientationRun) OperationID() OperationID { return r.operationID }
-func (r OrientationRun) Recommendations() []PlacementRecommendation {
-	return cloneRecommendations(r.recommendations)
-}
-func (r OrientationRun) Trace() OperationTrace {
-	return OperationTrace{operationID: r.trace.operationID, entries: cloneTraceEntries(r.trace.entries)}
-}
-func (r OrientationRun) CreatedAt() time.Time { return r.createdAt }
-
-func cloneEvaluationVersionIDs(values []EvaluationVersionID) []EvaluationVersionID {
-	if len(values) == 0 {
-		return nil
-	}
-	return append([]EvaluationVersionID(nil), values...)
-}
-
-func clonePolicyDecisionIDs(values []PolicyDecisionID) []PolicyDecisionID {
-	if len(values) == 0 {
-		return nil
-	}
-	return append([]PolicyDecisionID(nil), values...)
-}
-
-func cloneRecommendations(values []PlacementRecommendation) []PlacementRecommendation {
-	if len(values) == 0 {
-		return nil
-	}
-	return append([]PlacementRecommendation(nil), values...)
-}
