@@ -21,58 +21,14 @@ func ranks(r OrientationRun) []domain.OrientationDetail {
 	return out
 }
 
-func TestOrderingStages(t *testing.T) {
-	c := fixtureContext()
-	for _, tc := range []struct {
-		reason                           string
-		impact, effort, risk, confidence int
-		age                              time.Duration
-		winner                           domain.ProjectID
-	}{
-		{"effective_score", 4, 3, 3, 100, time.Hour, "b"},
-		{"confidence", 3, 3, 3, 9001, time.Hour, "b"},
-		{"freshness", 3, 3, 3, 9000, -time.Minute, "b"},
-		{"risk_reduction", 3, 4, 4, 9000, 0, "b"},
-		{"effort", 2, 2, 3, 9000, 0, "b"},
-		{"project_id", 3, 3, 3, 9000, 0, "a"},
-	} {
-		t.Run(tc.reason, func(t *testing.T) {
-			a, b := input(c, "a"), input(c, "b")
-			fresh := c.AsOf
-			if tc.age < 0 {
-				a.Evaluation = scoredEvaluation(c, a, "a", 9000, c.AsOf, c.AsOf.Add(tc.age), 3, 3, 3)
-			} else {
-				fresh = fresh.Add(-tc.age)
-			}
-			b.Evaluation = scoredEvaluation(c, b, "b", tc.confidence, c.AsOf, fresh, tc.impact, tc.effort, tc.risk)
-			a.Decisions = decisions(c, a, c.AsOf)
-			b.Decisions = decisions(c, b, c.AsOf)
-			r := must(Select("run", must(Derive(c, []Input{b, a})), c.AsOf, StarvationPolicy{}))
-			keys := ranks(r)
-			if r.Recommendations()[0].ProjectID() != tc.winner || keys[1].Decisive != tc.reason || keys[1].Predecessor != tc.winner {
-				t.Fatal(keys)
-			}
-			for _, key := range keys {
-				if key.Effective != key.Base || key.Starvation != "disabled" {
-					t.Fatal(key)
-				}
-			}
-		})
-	}
-}
-
 func TestExactMultiplierTrace(t *testing.T) {
 	for _, factors := range [][]int{{12500}, {12500, 8000}, {15000, 12500}, {10001, 10001, 10001, 10001, 10001, 10001}} {
 		c := fixtureContext()
-		ins := c.PolicySet.Instances()
+		c = withFactors(c, factors)
 		expected := big.NewRat(9, 1)
-		for i, f := range factors {
-			name := fmt.Sprintf("factor-%d", i)
-			ins = append(ins, must(domain.NewPolicyInstance(domain.PolicyInstanceInput{ID: domain.PolicyInstanceID(name), PolicyID: domain.PolicyID(name), EvaluatorType: domain.PolicyEvaluatorScoreMultiplier, EvaluatorVersion: policy.EvaluatorSemanticVersionV1, Phase: domain.PolicyPhaseCandidateAdjustment, EffectClass: domain.PolicyEffectSoft, SubjectType: domain.PolicySubjectProject, MissingInputBehavior: domain.PolicyMissingInputFailOperation, Priority: 45 + i, Exceptionability: domain.PolicyNotExceptionable, Parameters: must(domain.NewScoreMultiplierParameters(f)), Rationale: "test"})))
+		for _, f := range factors {
 			expected.Mul(expected, big.NewRat(int64(f), 10000))
 		}
-		contract := must(domain.NewScoreMultiplierContract(domain.PolicySoftCombinatorMultiplyV1, 5000, 20000, 5000, 20000))
-		c.PolicySet = must(domain.NewPolicySetVersionWithScoreMultiplierContract("adjusted", "set", c.AsOf, contract, ins...))
 		a, b := input(c, "a"), input(c, "b")
 		b.Evaluation = scoredEvaluation(c, b, "b", 9500, c.AsOf, c.AsOf, 3, 4, 3)
 		b.Decisions = decisions(c, b, c.AsOf)
@@ -241,4 +197,15 @@ func TestHistoryCoherenceAndOverrides(t *testing.T) {
 	if ranks(r)[1].Decisive != "project_id" || r.Recommendations()[0].ProjectID() != "a" {
 		t.Fatal("counted overridden placement")
 	}
+}
+
+func withFactors(c Context, factors []int) Context {
+	ins := c.PolicySet.Instances()
+	for i, f := range factors {
+		name := fmt.Sprintf("factor-%d", i)
+		ins = append(ins, must(domain.NewPolicyInstance(domain.PolicyInstanceInput{ID: domain.PolicyInstanceID(name), PolicyID: domain.PolicyID(name), EvaluatorType: domain.PolicyEvaluatorScoreMultiplier, EvaluatorVersion: policy.EvaluatorSemanticVersionV1, Phase: domain.PolicyPhaseCandidateAdjustment, EffectClass: domain.PolicyEffectSoft, SubjectType: domain.PolicySubjectProject, MissingInputBehavior: domain.PolicyMissingInputFailOperation, Priority: 45 + i, Exceptionability: domain.PolicyNotExceptionable, Parameters: must(domain.NewScoreMultiplierParameters(f)), Rationale: "test"})))
+	}
+	contract := must(domain.NewScoreMultiplierContract(domain.PolicySoftCombinatorMultiplyV1, 5000, 20000, 5000, 20000))
+	c.PolicySet = must(domain.NewPolicySetVersionWithScoreMultiplierContract("adjusted", "set", c.AsOf, contract, ins...))
+	return c
 }

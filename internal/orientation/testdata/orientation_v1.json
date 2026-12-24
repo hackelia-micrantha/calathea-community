@@ -1,0 +1,40 @@
+{
+  "fixture": "1",
+  "evaluation": "evaluation.v1",
+  "formula": "evaluation.base_score.v1",
+  "policy": "1",
+  "evaluator": "1",
+  "composition": "1",
+  "combinator": "score_multiplier.multiply.v1",
+  "orientation": "1",
+  "schema": "1",
+  "ordering": "1",
+  "as_of": "2026-08-12T12:00:00Z",
+  "ties": [
+    {"reason":"effective_score","impact":4,"effort":3,"risk":3,"confidence":100,"older":"b","winner":"b"},
+    {"reason":"confidence","impact":3,"effort":3,"risk":3,"confidence":9001,"older":"b","winner":"b"},
+    {"reason":"freshness","impact":3,"effort":3,"risk":3,"confidence":9000,"older":"a","winner":"b"},
+    {"reason":"risk_reduction","impact":3,"effort":4,"risk":4,"confidence":9000,"winner":"b"},
+    {"reason":"effort","impact":2,"effort":2,"risk":3,"confidence":9000,"winner":"b"},
+    {"reason":"starvation","impact":3,"effort":3,"risk":3,"confidence":9000,"history":"last_accepted_active_v1","winner":"b"},
+    {"reason":"project_id","impact":3,"effort":3,"risk":3,"confidence":9000,"winner":"a"}
+  ],
+  "demo": {
+    "now": 3, "next": 2,
+    "set": "set-v1",
+    "ranking": [
+      {"id":"f","impact":5,"effort":2,"confidence":9000,"days":0,"score":"45/2","placement":"now"},
+      {"id":"c","impact":4,"effort":2,"confidence":9000,"days":0,"score":"18","decisive":"effective_score","placement":"now"},
+      {"id":"b","impact":3,"effort":2,"confidence":9000,"days":0,"score":"27/2","decisive":"effective_score","placement":"now"},
+      {"id":"e","impact":4,"effort":3,"confidence":9500,"days":0,"score":"12","decisive":"effective_score","placement":"next"},
+      {"id":"a","impact":4,"effort":3,"confidence":9000,"days":0,"score":"12","decisive":"confidence","placement":"next"},
+      {"id":"d","impact":4,"effort":3,"confidence":9000,"days":0,"score":"12","decisive":"project_id","placement":"later"},
+      {"id":"g","impact":3,"effort":3,"confidence":9000,"days":0,"score":"9","decisive":"effective_score","placement":"later"},
+      {"id":"h","impact":3,"effort":3,"confidence":9000,"days":91,"score":"9","decisive":"freshness","placement":"later","review":"evaluation_stale"},
+      {"id":"i","impact":3,"effort":3,"confidence":100,"days":0,"score":"9","decisive":"confidence","placement":"later","review":"confidence_below_review_threshold"},
+      {"id":"j","impact":2,"effort":3,"confidence":9000,"days":0,"score":"6","decisive":"effective_score","placement":"later"}
+    ],
+    "missing": ["missing_evaluation","missing_input_exclude_subject","missing_input_require_review","missing_input_require_review","candidate_skipped"],
+    "candidate": ["lifecycle_excluded","policy_denied","candidate_skipped"]
+  }
+}

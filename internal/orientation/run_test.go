@@ -20,6 +20,9 @@ func must[T any](x T, err error) T {
 
 func fixtureContext() Context { return boundedContext(1, 1) }
 func boundedContext(now, next int) Context {
+	return configuredContext(now, next, false, domain.PolicyMissingInputExcludeSubject)
+}
+func configuredContext(now, next int, allowProposed bool, missing domain.PolicyMissingInputBehavior) Context {
 	at := time.Date(2026, 8, 12, 12, 0, 0, 0, time.UTC)
 	var instances []domain.PolicyInstance
 	add := func(id domain.PolicyID, evaluator domain.PolicyEvaluatorType, params domain.PolicyParameters, inputs ...domain.PolicyInputKind) {
@@ -30,6 +33,8 @@ func boundedContext(now, next int) Context {
 			Priority: len(instances) + 1, Exceptionability: domain.PolicyNotExceptionable, Parameters: params, Rationale: "synthetic orientation case",
 		}
 		switch id {
+		case policy.PolicyRequiredEvaluation:
+			p.MissingInputBehavior = missing
 		case policy.PolicyCapacityNow, policy.PolicyCapacityNext:
 			p.Phase = domain.PolicyPhaseSetConstraints
 			p.SubjectType = domain.PolicySubjectPlacementSet
@@ -41,7 +46,7 @@ func boundedContext(now, next int) Context {
 		}
 		instances = append(instances, must(domain.NewPolicyInstance(p)))
 	}
-	add(policy.PolicyLifecycleEligibility, domain.PolicyEvaluatorLifecycleEligibility, domain.NewLifecycleEligibilityParameters(false), domain.PolicyInputLifecycleState)
+	add(policy.PolicyLifecycleEligibility, domain.PolicyEvaluatorLifecycleEligibility, domain.NewLifecycleEligibilityParameters(allowProposed), domain.PolicyInputLifecycleState)
 	add(policy.PolicyRequiredEvaluation, domain.PolicyEvaluatorRequiredEvaluation, domain.NewNoPolicyParameters(), domain.PolicyInputAcceptedEvaluation)
 	add(policy.PolicyCapacityNow, domain.PolicyEvaluatorCapacityLimit, must(domain.NewCapacityLimitParameters(domain.PlacementNow, now)), domain.PolicyInputSelectedCount)
 	add(policy.PolicyCapacityNext, domain.PolicyEvaluatorCapacityLimit, must(domain.NewCapacityLimitParameters(domain.PlacementNext, next)), domain.PolicyInputSelectedCount)
