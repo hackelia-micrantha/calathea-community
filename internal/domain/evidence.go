@@ -30,6 +30,8 @@ func (e EvidenceReference) CreatedAt() time.Time    { return e.createdAt }
 // TraceEntry is one structured explanation step. Codes are stable machine-facing
 // semantics; messages are human-facing detail.
 type TraceEntry struct {
+	policy      PolicyTraceDetail
+	blockers    []PolicyDecisionID
 	detail      OrientationDetail
 	project     ProjectID
 	decision    PolicyDecisionID
@@ -107,3 +109,22 @@ func NewSubjectTraceEntry(project ProjectID, decision PolicyDecisionID, code, me
 }
 func (e TraceEntry) ProjectID() ProjectID         { return e.project }
 func (e TraceEntry) DecisionID() PolicyDecisionID { return e.decision }
+
+// PolicyTraceDetailV1 enriches the internal explanation without changing the
+// original evaluator reason or creating a second operation trace.
+const PolicyTraceDetailV1 = "1"
+
+type PolicyTraceDetail struct {
+	Version, Status, Interpretation     string
+	Before, Factor, Proposed, Effective string
+}
+
+func (e TraceEntry) WithPolicy(d PolicyTraceDetail, blockers []PolicyDecisionID) TraceEntry {
+	e.policy = d
+	e.blockers = append([]PolicyDecisionID(nil), blockers...)
+	return e
+}
+func (e TraceEntry) Policy() PolicyTraceDetail { return e.policy }
+func (e TraceEntry) BlockingDecisionIDs() []PolicyDecisionID {
+	return append([]PolicyDecisionID(nil), e.blockers...)
+}

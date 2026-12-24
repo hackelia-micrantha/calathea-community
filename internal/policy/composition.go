@@ -1,6 +1,5 @@
 // Package policy composes immutable, already-evaluated policy decisions.
-// This file implements the bounded UC-01 baseline; typed soft arithmetic and
-// disposition-time exception integration require separately versioned contracts.
+// The bounded UC-01 baseline never resolves disposition-time exceptions.
 package policy
 
 import (
@@ -41,6 +40,44 @@ type CompositionStep struct {
 	ScoreMultiplierProposedAfter  string
 	ScoreMultiplierEffectiveAfter string
 	SuppressedByHardPolicy        bool
+	FailureCode                   string
+	SkippedBy                     domain.PolicyDecisionID
+}
+
+// Status distinguishes an evaluated decision from application of its effect.
+func (s CompositionStep) Status() string {
+	switch {
+	case s.FailureCode != "" || s.Interpretation == "missing_input_fail_operation":
+		return "failed"
+	case s.SkippedBy != "":
+		return "skipped"
+	case s.SuppressedByHardPolicy:
+		return "suppressed_by_hard_policy"
+	case s.Interpretation == "hard_deny" || s.Interpretation == "missing_input_deny" || s.Interpretation == "missing_input_exclude_subject":
+		return "constrained"
+	default:
+		return "evaluated"
+	}
+}
+
+func (s CompositionStep) TraceDetail() domain.PolicyTraceDetail {
+	return domain.PolicyTraceDetail{
+		Version: domain.PolicyTraceDetailV1, Status: s.Status(), Interpretation: s.Interpretation,
+		Before: s.ScoreMultiplierBefore, Factor: s.ScoreMultiplierFactor, Proposed: s.ScoreMultiplierProposedAfter, Effective: s.ScoreMultiplierEffectiveAfter,
+	}
+}
+
+// BlockingDecisionIDs lists every material blocker in composition order.
+// Not-applicable and unresolved review are never treated as denials.
+func (c Composition) BlockingDecisionIDs() []domain.PolicyDecisionID {
+	var ids []domain.PolicyDecisionID
+	for _, s := range c.steps {
+		switch s.Status() {
+		case "failed", "constrained":
+			ids = append(ids, s.DecisionID)
+		}
+	}
+	return ids
 }
 
 // Composition returns a deterministic subject-level summary without rewriting
@@ -81,23 +118,36 @@ type ComposeBaselineRequest struct {
 // CompositionFailure distinguishes invalid/untrusted composition input from
 // evaluator missing-input results already retained as PolicyDecision records.
 type CompositionFailure struct {
-	Code   string
-	Detail string
+	Set       domain.PolicySetVersionID
+	Operation domain.OperationID
+	Subject   domain.PolicySubject
+	Decision  domain.PolicyDecisionID
+	Instance  domain.PolicyInstanceID
+	cause     error
+	steps     []CompositionStep
+	Code      string
+	Detail    string
 }
 
 func (e *CompositionFailure) Error() string { return e.Code + ": " + e.Detail }
-func compositionFailure(code, detail string) error {
-	return &CompositionFailure{Code: code, Detail: detail}
+func (e *CompositionFailure) Unwrap() error { return e.cause }
+
+// Steps is diagnostic only. Invalid decision sets are never composed.
+func (e *CompositionFailure) Steps() []CompositionStep {
+	return append([]CompositionStep(nil), e.steps...)
 }
 
 // ComposeBaseline interprets only retained evaluator results; it never reruns
 // evaluator truth or grants permission from a priority/allow that conflicts
 // with any hard denial. All independent results remain visible in its trace.
 func ComposeBaseline(req ComposeBaselineRequest) (Composition, error) {
+	failure := &CompositionFailure{Set: req.PolicySet.ID(), Operation: req.OperationID, Subject: req.Subject}
 	fail := func(code, detail string) (Composition, error) {
-		return Composition{}, compositionFailure(code, detail)
+		failure.Code, failure.Detail = code, detail
+		return Composition{}, failure
 	}
 	if err := ValidateForActivation(req.PolicySet); err != nil {
+		failure.cause = err
 		return fail("invalid_policy_set", err.Error())
 	}
 	if req.OperationID == "" || !req.Subject.Type().Valid() || req.Subject.ID() == "" {
@@ -123,6 +173,7 @@ func ComposeBaseline(req ComposeBaselineRequest) (Composition, error) {
 	byDecisionInstance := make(map[domain.PolicyInstanceID]domain.PolicyDecision, len(decisions))
 	byID := make(map[domain.PolicyDecisionID]bool, len(decisions))
 	for _, decision := range decisions {
+		failure.Decision, failure.Instance = decision.ID(), decision.PolicyInstanceID()
 		instance, exists := byInstance[decision.PolicyInstanceID()]
 		if !exists {
 			return fail("foreign_decision", fmt.Sprintf("unknown policy instance %q", decision.PolicyInstanceID()))
@@ -134,12 +185,18 @@ func ComposeBaseline(req ComposeBaselineRequest) (Composition, error) {
 		if _, duplicate := byDecisionInstance[decision.PolicyInstanceID()]; duplicate {
 			return fail("duplicate_instance_decision", fmt.Sprintf("instance %q has multiple decisions", decision.PolicyInstanceID()))
 		}
+		byDecisionInstance[instance.ID()] = decision
+	}
+	// Identities must be unique before examining conflicting payloads.
+	for _, decision := range decisions {
+		failure.Decision, failure.Instance = decision.ID(), decision.PolicyInstanceID()
+		instance := byInstance[decision.PolicyInstanceID()]
 		if err := validateComposedDecision(req, instance, decision); err != nil {
 			return fail("incoherent_decision", fmt.Sprintf("instance %q: %v", instance.ID(), err))
 		}
-		byDecisionInstance[instance.ID()] = decision
 	}
 	steps := make([]CompositionStep, 0, len(instances))
+	var boundsFailure *CompositionFailure
 	var hasHardAllow, hasDeny, hasExclude, hasReview, hasFailure bool
 	proposedMultiplier := neutralMultiplier()
 	for _, instance := range instances {
@@ -147,6 +204,7 @@ func ComposeBaseline(req ComposeBaselineRequest) (Composition, error) {
 		if !exists {
 			return fail("incomplete_decisions", fmt.Sprintf("missing decision for instance %q", instance.ID()))
 		}
+		failure.Decision, failure.Instance = decision.ID(), instance.ID()
 		interpretation, err := interpretBaselineDecision(instance, decision)
 		if err != nil {
 			return fail("unsupported_result", fmt.Sprintf("instance %q: %v", instance.ID(), err))
@@ -179,6 +237,13 @@ func ComposeBaseline(req ComposeBaselineRequest) (Composition, error) {
 			if err != nil {
 				return fail("invalid_soft_effect", err.Error())
 			}
+			step.ScoreMultiplierFactor = factor.String()
+			if boundsFailure != nil {
+				// Only the cumulative product depends on the failed predecessor.
+				step.SkippedBy = boundsFailure.Decision
+				steps = append(steps, step)
+				continue
+			}
 			before := proposedMultiplier
 			after, err := proposedMultiplier.multiply(factor)
 			if err != nil {
@@ -196,15 +261,22 @@ func ComposeBaseline(req ComposeBaselineRequest) (Composition, error) {
 			if err != nil {
 				return fail("invalid_soft_effect", err.Error())
 			}
-			if lowCmp < 0 || highCmp > 0 {
-				return fail("soft_effect_bounds", "cumulative score multiplier is outside declared policy-set bounds")
-			}
 			step.ScoreMultiplierBefore = before.String()
-			step.ScoreMultiplierFactor = factor.String()
 			step.ScoreMultiplierProposedAfter = after.String()
-			proposedMultiplier = after
+			if lowCmp < 0 || highCmp > 0 {
+				step.FailureCode = "soft_effect_bounds"
+				record := *failure
+				record.Code, record.Detail = step.FailureCode, "cumulative score multiplier is outside declared policy-set bounds"
+				boundsFailure = &record
+			} else {
+				proposedMultiplier = after
+			}
 		}
 		steps = append(steps, step)
+	}
+	if boundsFailure != nil {
+		boundsFailure.steps = steps
+		return Composition{}, boundsFailure
 	}
 	// Failure takes precedence over denial, denial over exclusion, exclusion
 	// over review, review over an otherwise passing hard policy. These

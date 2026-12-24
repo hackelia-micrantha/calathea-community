@@ -94,12 +94,17 @@ func (r OrientationRun) buildTrace(completed time.Time) (domain.OperationTrace, 
 				evidence[id] = true
 			}
 		}
+		blockers := s.composition.BlockingDecisionIDs()
 		for _, step := range s.composition.Steps() {
 			item, err := domain.NewSubjectTraceEntry(s.project.ID(), step.DecisionID, step.ReasonCode, step.Interpretation, nil)
 			if err != nil {
 				return domain.OperationTrace{}, err
 			}
-			entries = append(entries, item)
+			var causes []domain.PolicyDecisionID
+			if step.SuppressedByHardPolicy {
+				causes = blockers
+			}
+			entries = append(entries, item.WithPolicy(step.TraceDetail(), causes))
 		}
 		for _, d := range s.diagnostics {
 			var refs []domain.EvidenceReferenceID
@@ -109,6 +114,9 @@ func (r OrientationRun) buildTrace(completed time.Time) (domain.OperationTrace, 
 			item, err := domain.NewSubjectTraceEntry(d.Project, d.Decision, d.Code, d.Message, refs)
 			if err != nil {
 				return domain.OperationTrace{}, err
+			}
+			if d.Code == "candidate_skipped" {
+				item = item.WithPolicy(domain.PolicyTraceDetail{Version: domain.PolicyTraceDetailV1, Status: "skipped"}, blockers)
 			}
 			entries = append(entries, item)
 		}
@@ -151,7 +159,7 @@ func (r OrientationRun) ValidateTrace(other domain.OperationTrace) error {
 		return fmt.Errorf("trace scope or inputs differ from orientation run")
 	}
 	if !slices.EqualFunc(other.Entries(), r.trace.Entries(), func(a, b domain.TraceEntry) bool {
-		return a.Orientation() == b.Orientation() && a.Code() == b.Code() && a.ProjectID() == b.ProjectID() && a.DecisionID() == b.DecisionID() && slices.Equal(a.EvidenceIDs(), b.EvidenceIDs())
+		return a.Policy() == b.Policy() && slices.Equal(a.BlockingDecisionIDs(), b.BlockingDecisionIDs()) && a.Orientation() == b.Orientation() && a.Code() == b.Code() && a.ProjectID() == b.ProjectID() && a.DecisionID() == b.DecisionID() && slices.Equal(a.EvidenceIDs(), b.EvidenceIDs())
 	}) {
 		return fmt.Errorf("trace entries differ from orientation run")
 	}

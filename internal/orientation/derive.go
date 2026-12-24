@@ -84,6 +84,8 @@ func (s Snapshot) Candidates() []Subject {
 }
 
 type InputError struct {
+	// Failed composition retains diagnostics only, never an eligible snapshot.
+	Failed policy.Composition
 	Diagnostic
 	Cause error
 }
@@ -268,7 +270,7 @@ func (s *Subject) classify(set domain.PolicySetVersion) error {
 	case policy.CompositionFailed:
 		for _, diag := range s.diagnostics {
 			if diag.Code == "missing_input_fail_operation" {
-				return &InputError{Diagnostic: diag}
+				return &InputError{Diagnostic: diag, Failed: s.composition}
 			}
 		}
 		return s.failure("", fmt.Errorf("policy composition failed"))

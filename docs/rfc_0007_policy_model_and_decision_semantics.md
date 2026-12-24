@@ -106,6 +106,18 @@ A public operation whose output is affected by policy must retain or reference e
 
 The public trace contract is defined further by RFC 0008 and persistence/replay behavior by RFC 0005.
 
+### UC-01 conflict and trace details v1
+
+Each supported policy ID is an exclusive configuration key. Duplicate assignments fail activation with `configuration_conflict` and both instance IDs in canonical order. The lifecycle, required-evaluation and capacity evaluators protect invariants. They cannot be made exceptionable. Constrained exceptions, advisory-only evaluators and additional hard selectors have no UC-01 implementation and fail validation. The registry supports one upper bound per queue and no minimum fill requirement.
+
+Earlier validation could admit these unsupported exception flags even though the exception boundary rejected their use. Activation, direct evaluation and composition now reject those configurations. To migrate, retain the old set and all historical records. Create a new policy-set version with invariant policies marked `not_exceptionable`. Remove unsupported constrained exceptions without granting broader review authority, then validate the new version and evaluate it separately. Never substitute the new set during replay. If historical validation is unavailable, replay must report the unsupported configuration explicitly.
+
+A valid configuration can deny a proposed placement at runtime. The trace retains the decision ID, queue, proposed count, limit and reason. A full queue does not exclude a project from other legal queues. If eligibility rules leave fewer projects than available slots, the result stays partial or empty. Empty slots alone do not imply a policy conflict.
+
+Policy trace detail version `1` supplements the evaluator reason with the composition interpretation and application status. A non-applicable decision was evaluated. A skipped candidate has no legal selection input. Suppressed adjustments retain their proposed arithmetic, neutral effective factor and blocking decisions. An unresolved review is not a hard blocker.
+
+Failed activation and evaluation return typed errors without inventing decisions. If a cumulative multiplier exceeds its contract, the diagnostic steps retain the failed proposal. Later factors identify the failed predecessor instead of computing a product. Independent decisions remain visible. No failed product yields a score or a successful run. These internal details do not define a persistence format.
+
 ## Compatibility
 
 A change requires explicit schema/semantic versioning or migration when it alters any supported public behavior such as:
