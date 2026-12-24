@@ -71,3 +71,27 @@ func NewCompleteTrace(id OperationID, m TraceMetadata, entries []TraceEntry) (Op
 	t.metadata = &m
 	return t, nil
 }
+
+// OrientationDetail is value-only machine data on a shared trace entry.
+// The entry code distinguishes rank, factor and proposed-set records.
+type OrientationDetail struct {
+	Evaluation                  EvaluationVersionID
+	Base, Multiplier, Effective string
+	Confidence                  uint16
+	EvidenceAsOf                time.Time
+	RiskReduction, Effort       AxisScore
+	Starvation                  string
+	LastActive                  time.Time
+	PriorRun                    OrientationRunID
+	PriorDisposition            OrientationDispositionID
+	Predecessor                 ProjectID
+	Decisive                    string
+	Queue                       Placement
+	Before, Proposed, Limit     int
+}
+
+func (e TraceEntry) WithOrientation(detail OrientationDetail) TraceEntry {
+	e.detail = detail
+	return e
+}
+func (e TraceEntry) Orientation() OrientationDetail { return e.detail }

@@ -95,7 +95,7 @@ func (e *InputError) Unwrap() error { return e.Cause }
 
 // Derive returns candidates in canonical project identity order, never score order.
 func Derive(ctx Context, inputs []Input) (Snapshot, error) {
-	if ctx.Semantic != "1" || ctx.Schema != "1" || ctx.Ordering != "1" || ctx.AsOf.IsZero() ||
+	if ctx.Semantic != "1" || ctx.Schema != "1" || ctx.Ordering != OrderingV1 || ctx.AsOf.IsZero() ||
 		strings.TrimSpace(string(ctx.Portfolio)) == "" || strings.TrimSpace(string(ctx.Operation)) == "" ||
 		strings.TrimSpace(ctx.Horizon) == "" || ctx.Parent == ctx.Operation || ctx.PolicySet.CreatedAt().After(ctx.AsOf) {
 		return Snapshot{}, fmt.Errorf("invalid orientation context or unsupported version")

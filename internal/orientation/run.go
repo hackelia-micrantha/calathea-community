@@ -11,6 +11,7 @@ import (
 // OrientationRun retains the exact validated snapshot. The ranking owner
 // supplies placements in meaningful queue order. We never sort by score here.
 type OrientationRun struct {
+	selection       selectionTrace
 	snapshot        Snapshot
 	id              domain.OrientationRunID
 	recommendations []domain.PlacementRecommendation
@@ -31,9 +32,8 @@ func (r OrientationRun) PolicySetVersionID() domain.PolicySetVersionID {
 func (r OrientationRun) CreatedAt() time.Time   { return r.snapshot.context.AsOf }
 func (r OrientationRun) CompletedAt() time.Time { m, _ := r.trace.Metadata(); return m.Completed }
 
-// NewOrientationRun only accepts a snapshot produced by Derive. Generate the
-// trace from that snapshot so the caller cannot omit or substitute references.
-func NewOrientationRun(id domain.OrientationRunID, snapshot Snapshot, placements []domain.PlacementRecommendation, completed time.Time) (OrientationRun, error) {
+// Only Select supplies placements and the corresponding selection evidence.
+func buildRun(id domain.OrientationRunID, snapshot Snapshot, placements []domain.PlacementRecommendation, completed time.Time, selection selectionTrace) (OrientationRun, error) {
 	if snapshot.context.Operation == "" {
 		return OrientationRun{}, fmt.Errorf("uninitialized snapshot")
 	}
@@ -67,7 +67,7 @@ func NewOrientationRun(id domain.OrientationRunID, snapshot Snapshot, placements
 	if len(remaining) != 0 || now > snapshot.maxNow || next > snapshot.maxNext {
 		return OrientationRun{}, fmt.Errorf("incomplete placement or exceeded capacity")
 	}
-	r := OrientationRun{id: id, snapshot: snapshot, recommendations: slices.Clone(placements)}
+	r := OrientationRun{selection: selection, id: id, snapshot: snapshot, recommendations: slices.Clone(placements)}
 	trace, err := r.buildTrace(completed)
 	if err != nil {
 		return OrientationRun{}, err
@@ -120,6 +120,8 @@ func (r OrientationRun) buildTrace(completed time.Time) (domain.OperationTrace, 
 			entries = append(entries, item)
 		}
 	}
+	m.Inputs = append(m.Inputs, r.selection.refs...)
+	entries = append(entries, r.selection.entries...)
 	if len(r.recommendations) == 0 {
 		item, err := domain.NewTraceEntry("no_eligible_candidates", "No considered project is eligible.", nil)
 		if err != nil {
@@ -149,7 +151,7 @@ func (r OrientationRun) ValidateTrace(other domain.OperationTrace) error {
 		return fmt.Errorf("trace scope or inputs differ from orientation run")
 	}
 	if !slices.EqualFunc(other.Entries(), r.trace.Entries(), func(a, b domain.TraceEntry) bool {
-		return a.Code() == b.Code() && a.ProjectID() == b.ProjectID() && a.DecisionID() == b.DecisionID() && slices.Equal(a.EvidenceIDs(), b.EvidenceIDs())
+		return a.Orientation() == b.Orientation() && a.Code() == b.Code() && a.ProjectID() == b.ProjectID() && a.DecisionID() == b.DecisionID() && slices.Equal(a.EvidenceIDs(), b.EvidenceIDs())
 	}) {
 		return fmt.Errorf("trace entries differ from orientation run")
 	}
