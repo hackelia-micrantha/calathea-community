@@ -144,7 +144,7 @@ func (t *selectionTrace) propose(s Snapshot, project domain.ProjectID, queue dom
 		if err != nil {
 			return false, err
 		}
-		t.entries = append(t.entries, entry.WithOrientation(domain.OrientationDetail{Queue: queue, Before: before, Proposed: count, Limit: limit}))
+		t.entries = append(t.entries, entry.WithPolicy(step.TraceDetail(), nil).WithOrientation(domain.OrientationDetail{Queue: queue, Before: before, Proposed: count, Limit: limit}))
 	}
 	return result.Outcome() == policy.CompositionAllowed, nil
 }

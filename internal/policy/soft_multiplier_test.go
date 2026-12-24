@@ -63,6 +63,12 @@ func softPolicySet(t *testing.T, cumulativeMin, cumulativeMax int, factors ...in
 
 func composeProjectForSet(t *testing.T, set domain.PolicySetVersion, lifecycle domain.LifecycleState, confidence int) (ComposeBaselineRequest, Composition) {
 	t.Helper()
+	req := projectRequest(t, set, lifecycle, confidence)
+	return req, mustCompose(t, req)
+}
+
+func projectRequest(t *testing.T, set domain.PolicySetVersion, lifecycle domain.LifecycleState, confidence int) ComposeBaselineRequest {
+	t.Helper()
 	subject := projectSubject(t)
 	evaluation := testEvaluation(t, confidence, policyTestTime())
 	req := ComposeBaselineRequest{PolicySet: set, OperationID: "operation-soft", Subject: subject}
@@ -79,7 +85,7 @@ func composeProjectForSet(t *testing.T, set domain.PolicySetVersion, lifecycle d
 		}
 		req.Decisions = append(req.Decisions, decision)
 	}
-	return req, mustCompose(t, req)
+	return req
 }
 
 func TestBaselineCompositionHasExactNeutralMultiplier(t *testing.T) {
