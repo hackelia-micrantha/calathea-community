@@ -29,6 +29,10 @@ const (
 // EvaluationFailure is an operational evaluator failure. It is deliberately
 // distinct from a valid PolicyDecision with result indeterminate.
 type EvaluationFailure struct {
+	Set        domain.PolicySetVersionID
+	Operation  domain.OperationID
+	Subject    domain.PolicySubject
+	Attempt    domain.PolicyDecisionID
 	PolicyID   domain.PolicyID
 	InstanceID domain.PolicyInstanceID
 	Code       string
@@ -127,60 +131,75 @@ var baselineSpecs = map[domain.PolicyID]baselineSpec{
 	},
 }
 
+// ActivationFailure identifies a configuration error before any operation
+// decisions exist. Policy IDs are exclusive keys in the UC-01 registry.
+type ActivationFailure struct {
+	Code                    string
+	Set                     domain.PolicySetVersionID
+	Policy                  domain.PolicyID
+	Instance, ConflictsWith domain.PolicyInstanceID
+	Err                     error
+}
+
+func (e *ActivationFailure) Error() string { return e.Code + ": " + e.Err.Error() }
+func (e *ActivationFailure) Unwrap() error { return e.Err }
+
 // ValidateForActivation proves that a PolicySetVersion contains exactly one
 // correctly wired instance of every UC-01 baseline policy plus only supported
 // explicitly contracted optional policies. It does not perform runtime composition.
 func ValidateForActivation(version domain.PolicySetVersion) error {
-	if strings.TrimSpace(string(version.ID())) == "" {
-		return errors.New("policy set version id must not be empty")
+	invalid := func(instance domain.PolicyInstance, code string, err error) *ActivationFailure {
+		return &ActivationFailure{Code: code, Set: version.ID(), Policy: instance.PolicyID(), Instance: instance.ID(), Err: err}
 	}
-	instances := version.Instances()
-	if len(instances) == 0 {
-		return errors.New("policy set version contains no policy instances")
+	if strings.TrimSpace(string(version.ID())) == "" || len(version.Instances()) == 0 {
+		return invalid(domain.PolicyInstance{}, "invalid_policy_set", errors.New("missing policy version or instances"))
 	}
-
-	seenPolicy := make(map[domain.PolicyID]domain.PolicyInstanceID, len(instances))
-	for _, instance := range instances {
-		if instance.EvaluatorVersion() != EvaluatorSemanticVersionV1 {
-			return fmt.Errorf("policy %q uses unsupported evaluator version %q", instance.PolicyID(), instance.EvaluatorVersion())
-		}
-		if instance.MissingInputBehavior() == domain.PolicyMissingInputDiagnosticOnly && instance.EffectClass() != domain.PolicyEffectAdvisory {
-			return fmt.Errorf("policy %q uses diagnostic_only missing-input behavior outside advisory effect class", instance.PolicyID())
-		}
-		if prior, exists := seenPolicy[instance.PolicyID()]; exists {
-			return fmt.Errorf("policy %q appears in both instances %q and %q", instance.PolicyID(), prior, instance.ID())
+	seenPolicy := make(map[domain.PolicyID]domain.PolicyInstanceID)
+	for _, instance := range version.Instances() {
+		if prior, ok := seenPolicy[instance.PolicyID()]; ok {
+			conflict := invalid(instance, "configuration_conflict", fmt.Errorf("policy %q appears in both instances %q and %q", instance.PolicyID(), prior, instance.ID()))
+			conflict.ConflictsWith = prior
+			return conflict
 		}
 		seenPolicy[instance.PolicyID()] = instance.ID()
-
-		spec, required := baselineSpecs[instance.PolicyID()]
-		if required {
+		if instance.EvaluatorVersion() != EvaluatorSemanticVersionV1 {
+			return invalid(instance, "unsupported_evaluator_version", fmt.Errorf("policy %q uses unsupported evaluator version %q", instance.PolicyID(), instance.EvaluatorVersion()))
+		}
+		if instance.MissingInputBehavior() == domain.PolicyMissingInputDiagnosticOnly && instance.EffectClass() != domain.PolicyEffectAdvisory {
+			return invalid(instance, "invalid_missing_behavior", fmt.Errorf("policy %q uses diagnostic_only outside advisory effect class", instance.PolicyID()))
+		}
+		if spec, required := baselineSpecs[instance.PolicyID()]; required {
 			if err := validateInstanceAgainstSpec(instance, spec); err != nil {
-				return err
+				return invalid(instance, "invalid_policy_configuration", err)
 			}
-			continue
-		}
-		if instance.EvaluatorType() != domain.PolicyEvaluatorScoreMultiplier {
-			return fmt.Errorf("policy %q is not supported by the UC-01 baseline", instance.PolicyID())
-		}
-		if err := validateScoreMultiplierInstance(version, instance); err != nil {
-			return err
-		}
-	}
-
-	missing := make([]string, 0)
-	for policyID := range baselineSpecs {
-		if _, exists := seenPolicy[policyID]; !exists {
-			missing = append(missing, string(policyID))
+		} else if instance.EvaluatorType() == domain.PolicyEvaluatorScoreMultiplier {
+			if err := validateScoreMultiplierInstance(version, instance); err != nil {
+				return invalid(instance, "invalid_multiplier_configuration", err)
+			}
+		} else {
+			return invalid(instance, "unsupported_policy", fmt.Errorf("policy %q is not supported by the UC-01 baseline", instance.PolicyID()))
 		}
 	}
-	if len(missing) != 0 {
+	var missing []string
+	for id := range baselineSpecs {
+		if _, ok := seenPolicy[id]; !ok {
+			missing = append(missing, string(id))
+		}
+	}
+	if len(missing) > 0 {
 		sort.Strings(missing)
-		return fmt.Errorf("policy set version is missing required baseline policies: %s", strings.Join(missing, ", "))
+		return invalid(domain.PolicyInstance{}, "missing_policy", fmt.Errorf("policy set version is missing required baseline policies: %s", strings.Join(missing, ", ")))
 	}
 	return nil
 }
 
 func validateInstanceAgainstSpec(instance domain.PolicyInstance, spec baselineSpec) error {
+	// The three baseline hard evaluators enforce system invariants. Only
+	// review gates support reviewed exceptions. No constrained mode exists.
+	if instance.Exceptionability() == domain.PolicyExceptionableWithConstraints ||
+		(spec.effectClass == domain.PolicyEffectHard && instance.Exceptionability() != domain.PolicyNotExceptionable) {
+		return fmt.Errorf("policy %q cannot use exception mode %q", instance.PolicyID(), instance.Exceptionability())
+	}
 	if instance.EvaluatorType() != spec.evaluator {
 		return fmt.Errorf("policy %q uses evaluator %q, want %q", instance.PolicyID(), instance.EvaluatorType(), spec.evaluator)
 	}
@@ -255,6 +274,17 @@ func sameInputKinds(left, right []domain.PolicyInputKind) bool {
 // EvaluationFailure instead. Missing-input behavior is retained on the decision
 // and interpreted only by deterministic composition.
 func Evaluate(request Request) (domain.PolicyDecision, error) {
+	decision, err := evaluate(request)
+	if failed, ok := err.(*EvaluationFailure); ok {
+		failed.Set = request.PolicySet.ID()
+		failed.Operation = request.OperationID
+		failed.Subject = request.Context.Subject
+		failed.Attempt = request.DecisionID
+	}
+	return decision, err
+}
+
+func evaluate(request Request) (domain.PolicyDecision, error) {
 	instance, err := findInstance(request.PolicySet, request.InstanceID)
 	if err != nil {
 		return domain.PolicyDecision{}, err

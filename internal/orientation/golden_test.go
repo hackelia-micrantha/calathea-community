@@ -377,7 +377,7 @@ func TestIndeterminateMatrix(t *testing.T) {
 		s, err := Derive(c, []Input{x})
 		if want == policy.CompositionFailed {
 			var failure *InputError
-			if !errors.As(err, &failure) || failure.Code != "missing_input_fail_operation" || failure.Decision != "a-orientation.evaluation.required" || len(s.Considered()) != 0 {
+			if !errors.As(err, &failure) || failure.Failed.Outcome() != policy.CompositionFailed || len(failure.Failed.Steps()) != 6 || failure.Failed.Steps()[1].Status() != "failed" || failure.Code != "missing_input_fail_operation" || failure.Decision != "a-orientation.evaluation.required" || len(s.Considered()) != 0 {
 				t.Fatalf("fail operation: %v", err)
 			}
 			continue
@@ -419,5 +419,64 @@ func TestGoldenSoftEffects(t *testing.T) {
 	var failure *policy.CompositionFailure
 	if !errors.As(err, &failure) || failure.Code != "soft_effect_bounds" || len(failed.Considered()) != 0 {
 		t.Fatalf("invalid multiplier product: %v", err)
+	}
+}
+
+func TestPolicyTraceDetailV1(t *testing.T) {
+	c := withFactors(boundedContext(0, 0), []int{12500})
+	a, b := input(c, "a"), input(c, "b")
+	b.Lifecycle = must(domain.NewRegistrationLifecycleDecision("b", "b", must(domain.NewMaintainerActor("actor")), "register", c.AsOf))
+	b.Evaluation = nil
+	b.Decisions = decisions(c, b, c.AsOf)
+	r := must(Select("run", must(Derive(c, []Input{b, a})), c.AsOf, StarvationPolicy{}))
+	if len(r.Recommendations()) != 1 || r.Recommendations()[0].Placement() != domain.PlacementLater {
+		t.Fatal("relaxed zero limits")
+	}
+	blockers := []domain.PolicyDecisionID{"b-orientation.lifecycle.eligibility", "b-orientation.evaluation.required"}
+	entries := r.Trace().Entries()
+	var statuses []string
+	for i, e := range entries {
+		d := e.Policy()
+		if d.Status == "" {
+			continue
+		}
+		if d.Version != "1" {
+			t.Fatal(d)
+		}
+		statuses = append(statuses, d.Status)
+		switch d.Status {
+		case "skipped", "suppressed_by_hard_policy":
+			if e.ProjectID() != "b" || !slices.Equal(e.BlockingDecisionIDs(), blockers) {
+				t.Fatal(e)
+			}
+			e.BlockingDecisionIDs()[0] = "changed"
+			if !slices.Equal(e.BlockingDecisionIDs(), blockers) {
+				t.Fatal("mutable blocker list")
+			}
+			if d.Status == "suppressed_by_hard_policy" {
+				if d.Before != "1" || d.Factor != "5/4" || d.Proposed != "5/4" || d.Effective != "1" {
+					t.Fatal(d)
+				}
+				entries[i] = e.WithPolicy(d, nil)
+			}
+		case "constrained":
+			if e.DecisionID() == "" {
+				t.Fatal("missing constraint identity")
+			}
+			if e.ProjectID() == "a" && (e.Code() != "capacity_exceeded" || e.Orientation().Proposed != 1 || e.Orientation().Limit != 0) {
+				t.Fatal(e)
+			}
+		}
+	}
+	if !slices.Equal(statuses, []string{
+		"evaluated", "evaluated", "evaluated", "evaluated", "evaluated", "evaluated", "evaluated",
+		"constrained", "constrained", "evaluated", "evaluated", "suppressed_by_hard_policy", "evaluated", "evaluated", "skipped",
+		"constrained", "constrained",
+	}) {
+		t.Fatal(statuses)
+	}
+	meta, _ := r.Trace().Metadata()
+	if r.ValidateTrace(must(domain.NewCompleteTrace(c.Operation, meta, entries))) == nil {
+		t.Fatal("omitted suppression causes")
 	}
 }
